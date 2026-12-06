@@ -6,6 +6,8 @@ import action, {
   cityNearerThan,
 } from '../Rules/GoodyHut/action';
 import ActionRule from '@civ-clone/core-goody-hut/Rules/Action';
+import Air from '@civ-clone/base-unit-type-air/Air';
+import Barbarian from '@civ-clone/base-civilization-barbarian/Barbarian';
 import { City as BaseCity } from '@civ-clone/base-goody-hut-city/City';
 import Built from '@civ-clone/core-world/Rules/Built';
 import CityRegistry from '@civ-clone/core-city/CityRegistry';
@@ -436,5 +438,51 @@ describe("a hut's outcomes, in a game of their own", (): void => {
     }
 
     expect(performed).deep.equal([ruleRegistry]);
+  });
+});
+
+describe('a hut offers nothing to a unit that scatters it (civ-clone/web-renderer#1638)', (): void => {
+  const offered = (
+    factory: typeof action | typeof getAnyOutcomeRules,
+    unit: PlayerUnit
+  ): GoodyHutAction[] => {
+    const ruleRegistry = new RuleRegistry(),
+      cityRegistry = {
+        entries: () => [],
+        getByPlayer: () => [{}],
+      } as unknown as CityRegistry,
+      playerResearchRegistry = {
+        getByPlayer: () => ({ available: () => [{ repeatable: false }] }),
+      } as unknown as PlayerResearchRegistry;
+
+    ruleRegistry.register(
+      ...(factory as typeof action)(
+        playerResearchRegistry,
+        cityRegistry,
+        ruleRegistry,
+        { value: () => 10 } as unknown as Turn,
+        { value: () => -3000 } as unknown as Year
+      )
+    );
+
+    return ruleRegistry.process(
+      ActionRule,
+      new GoodyHut(square(10, 10), ruleRegistry),
+      unit
+    ) as GoodyHutAction[];
+  };
+
+  const unitOf = (civilization: object, aircraft = false): PlayerUnit =>
+    Object.assign(
+      Object.create(aircraft ? Air.prototype : PlayerUnit.prototype),
+      { player: () => ({ civilization: () => civilization }) }
+    );
+
+  [action, getAnyOutcomeRules].forEach((factory): void => {
+    it(`${factory.name}: a barbarian or an aircraft is offered nothing, anyone else something`, (): void => {
+      expect(offered(factory, unitOf(new Barbarian()))).to.deep.equal([]);
+      expect(offered(factory, unitOf({}, true))).to.deep.equal([]);
+      expect(offered(factory, unitOf({}))).length.above(0);
+    });
   });
 });
