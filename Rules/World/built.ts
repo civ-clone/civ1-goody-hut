@@ -12,7 +12,7 @@ import Effect from '@civ-clone/core-rule/Effect';
 import GoodyHut from '@civ-clone/core-goody-hut/GoodyHut';
 import Tile from '@civ-clone/core-world/Tile';
 import World from '@civ-clone/core-world/World';
-import { distributeHuts } from '@civ-clone/base-goody-hut/lib/placement';
+import Distribution from '@civ-clone/core-goody-hut/Rules/Distribution';
 import patternedHut from '../../lib/patterned';
 import { instance as rngInstance } from '@civ-clone/core-random';
 
@@ -62,7 +62,22 @@ export const getRandomRules: (
 ): Built[] => [
   new Built(
     RANDOM_HUTS_RULE,
-    new Effect(distributeHuts(goodyHutRegistry, ruleRegistry))
+    // base-goody-hut's `distributeHuts`, but each hut is given the game's rules, not the default registry's
+    //  (civ-clone/civ1-enhanced#24). Each square's rules are asked in order until one says no, so the roll is only made
+    //  for a square that passes the others, and a hut placed counts for the squares after it.
+    new Effect((world: World): void => {
+      const distribution = ruleRegistry.get(Distribution);
+
+      world.forEach((tile: Tile): void => {
+        if (
+          distribution.every((rule: Distribution): boolean =>
+            rule.validate(tile)
+          )
+        ) {
+          goodyHutRegistry.register(new GoodyHut(tile, ruleRegistry));
+        }
+      });
+    })
   ),
 ];
 

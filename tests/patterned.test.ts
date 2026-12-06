@@ -50,6 +50,9 @@ const square = (
     x: () => x,
     y: () => y,
     map: () => map,
+    // Straight-line, as today's rules measure.
+    distanceFrom: (other: Tile): number =>
+      Math.hypot(other.x() - x, other.y() - y),
     isLand: () => land,
     terrain: () => terrain,
     getSurroundingArea: () =>
@@ -304,8 +307,14 @@ describe("a hut's outcomes, in a game of their own", (): void => {
   // Each outcome is given the game's registries and random source, not the defaults (civ-clone/civ1-enhanced#24).
   const player = { civilization: () => ({}) } as unknown as Player,
     explorer = { player: () => player } as unknown as PlayerUnit,
-    cityRegistry = {
-      entries: () => [],
+    // A city of the player's at 11, 10: within 4 of the hut, so the tribe and the barbarians are mercenaries.
+    near = {
+      entries: () => [{ destroyed: () => false, tile: () => square(11, 10) }],
+      getByPlayer: () => [{}],
+    } as unknown as CityRegistry,
+    // A city of the player's far away.
+    far = {
+      entries: () => [{ destroyed: () => false, tile: () => square(40, 40) }],
       getByPlayer: () => [{}],
     } as unknown as CityRegistry,
     playerResearchRegistry = {
@@ -315,7 +324,8 @@ describe("a hut's outcomes, in a game of their own", (): void => {
     rng = (): number => 0;
 
   const outcomes = (
-    factory: (ruleRegistry: RuleRegistry) => ActionRule[]
+    factory: (ruleRegistry: RuleRegistry) => ActionRule[],
+    site: Tile = square(10, 10)
   ): [RuleRegistry, GoodyHutAction[]] => {
     const ruleRegistry = new RuleRegistry();
 
@@ -325,21 +335,22 @@ describe("a hut's outcomes, in a game of their own", (): void => {
       ruleRegistry,
       ruleRegistry.process(
         ActionRule,
-        new GoodyHut(square(10, 10), ruleRegistry),
+        new GoodyHut(site, ruleRegistry),
         explorer
       ) as GoodyHutAction[],
     ];
   };
 
   const expectOwn = (
-    ruleRegistry: RuleRegistry,
-    actions: GoodyHutAction[]
+    [ruleRegistry, actions]: [RuleRegistry, GoodyHutAction[]],
+    expected: string[]
   ): void => {
-    expect(actions.length).above(0);
+    expect(names(actions)).deep.equal(expected);
 
     actions.forEach((action: any): void => {
       if (action instanceof City) {
-        expect(action._cityRegistry).equal(cityRegistry);
+        expect(action._cityRegistry).not.undefined;
+        expect([near, far]).include(action._cityRegistry);
       }
 
       if (action instanceof Advance) {
@@ -362,33 +373,50 @@ describe("a hut's outcomes, in a game of their own", (): void => {
     });
   };
 
+  const names = (actions: GoodyHutAction[]): string[] =>
+    actions.map((action) => action.constructor.name);
+
+  const slots =
+    (cityRegistry: CityRegistry, turn: number = 10) =>
+    (ruleRegistry: RuleRegistry) =>
+      action(
+        playerResearchRegistry,
+        cityRegistry,
+        ruleRegistry,
+        { value: () => turn } as unknown as Turn,
+        { value: () => -3000 } as unknown as Year,
+        playerTreasuryRegistry as never,
+        rng
+      );
+
+  const any = (cityRegistry: CityRegistry) => (ruleRegistry: RuleRegistry) =>
+    getAnyOutcomeRules(
+      playerResearchRegistry,
+      cityRegistry,
+      ruleRegistry,
+      playerTreasuryRegistry as never,
+      rng
+    );
+
   it("v474.05's four slots", (): void => {
+    expectOwn(outcomes(slots(far)), ['City', 'Advance', 'Gold', 'Barbarians']);
+    expectOwn(outcomes(slots(near)), ['Unit', 'Advance', 'Gold', 'Unit']);
+    // A poor site, and the first turn: the tribe and the scrolls are gold.
     expectOwn(
-      ...outcomes((ruleRegistry) =>
-        action(
-          playerResearchRegistry,
-          cityRegistry,
-          ruleRegistry,
-          { value: () => 10 } as unknown as Turn,
-          { value: () => -3000 } as unknown as Year,
-          playerTreasuryRegistry as never,
-          rng
-        )
-      )
+      outcomes(slots(far, 1), square(10, 10, { terrain: new Desert() })),
+      ['Gold', 'Gold', 'Gold', 'Barbarians']
     );
   });
 
   it('any outcome', (): void => {
-    expectOwn(
-      ...outcomes((ruleRegistry) =>
-        getAnyOutcomeRules(
-          playerResearchRegistry,
-          cityRegistry,
-          ruleRegistry,
-          playerTreasuryRegistry as never,
-          rng
-        )
-      )
-    );
+    expectOwn(outcomes(any(far)), ['Advance', 'City', 'Gold', 'Barbarians']);
+    // The stub square has no surroundings, so today's city check passes; the barbarians are mercenaries.
+    expectOwn(outcomes(any(near)), ['Advance', 'City', 'Gold', 'Unit']);
+  });
+
+  it('the City given is built in the registry given', (): void => {
+    const [, [city]] = outcomes(slots(far));
+
+    expect((city as any)._cityRegistry).equal(far);
   });
 });
