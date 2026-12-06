@@ -117,7 +117,7 @@ const getRules = (
       if (!(0, exports.goodSite)(goodyHut, unit)) {
         return new GoodyHuts_1.Gold(goodyHut, unit, playerTreasuryRegistry);
       }
-      return new GoodyHuts_1.City(goodyHut, unit, cityRegistry);
+      return new GoodyHuts_1.City(goodyHut, unit, cityRegistry, ruleRegistry);
     })
   ),
   new Action_1.default(
@@ -214,7 +214,8 @@ const getAnyOutcomeRules = (
     ),
     new Criterion_1.default((0, outcomes_1.noCityWithin)(4, cityRegistry)),
     new Effect_1.default(
-      (goodyHut, unit) => new GoodyHuts_1.City(goodyHut, unit, cityRegistry)
+      (goodyHut, unit) =>
+        new GoodyHuts_1.City(goodyHut, unit, cityRegistry, ruleRegistry)
     )
   ),
   new Action_1.default(

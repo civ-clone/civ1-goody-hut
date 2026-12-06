@@ -133,7 +133,7 @@ export const getRules: (
         return new Gold(goodyHut, unit, playerTreasuryRegistry);
       }
 
-      return new City(goodyHut, unit, cityRegistry);
+      return new City(goodyHut, unit, cityRegistry, ruleRegistry);
     })
   ),
   new Action(
@@ -222,7 +222,7 @@ export const getAnyOutcomeRules: (
     new Criterion(noCityWithin(4, cityRegistry)),
     new Effect(
       (goodyHut: GoodyHut, unit: PlayerUnit) =>
-        new City(goodyHut, unit, cityRegistry)
+        new City(goodyHut, unit, cityRegistry, ruleRegistry)
     )
   ),
   new Action(

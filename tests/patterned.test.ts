@@ -6,6 +6,7 @@ import action, {
   cityNearerThan,
 } from '../Rules/GoodyHut/action';
 import ActionRule from '@civ-clone/core-goody-hut/Rules/Action';
+import { City as BaseCity } from '@civ-clone/base-goody-hut-city/City';
 import Built from '@civ-clone/core-world/Rules/Built';
 import CityRegistry from '@civ-clone/core-city/CityRegistry';
 import GoodyHut from '@civ-clone/core-goody-hut/GoodyHut';
@@ -414,9 +415,25 @@ describe("a hut's outcomes, in a game of their own", (): void => {
     expectOwn(outcomes(any(near)), ['Advance', 'City', 'Gold', 'Unit']);
   });
 
-  it('the City given is built in the registry given', (): void => {
-    const [, [city]] = outcomes(slots(far));
+  it('the City given is built in the registry given, with the rules given', (): void => {
+    const [ruleRegistry, [city]] = outcomes(slots(far)),
+      performed: RuleRegistry[] = [],
+      perform = BaseCity.prototype.perform;
 
     expect((city as any)._cityRegistry).equal(far);
+    expect(City.transient).deep.equal(['_ruleRegistry']);
+
+    BaseCity.prototype.perform = function (rules: RuleRegistry): void {
+      performed.push(rules);
+    };
+
+    try {
+      // As a hut performs it: with no rules of its own.
+      city.perform();
+    } finally {
+      BaseCity.prototype.perform = perform;
+    }
+
+    expect(performed).deep.equal([ruleRegistry]);
   });
 });
