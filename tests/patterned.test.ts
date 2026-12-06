@@ -46,8 +46,8 @@ const square = (
   {
     land = true,
     terrain = new Grassland() as Terrain,
-    score = 200,
-  }: { land?: boolean; terrain?: Terrain; score?: number } = {}
+    value = 13,
+  }: { land?: boolean; terrain?: Terrain; value?: number } = {}
 ): Tile =>
   ({
     x: () => x,
@@ -58,11 +58,17 @@ const square = (
       Math.hypot(other.x() - x, other.y() - y),
     isLand: () => land,
     terrain: () => terrain,
+    // For Civ1 Enhanced's any-outcome rules, which score the site as before.
     getSurroundingArea: () =>
       Object.assign([], {
-        score: () => score,
+        score: () => 200,
       }),
+    // What civ1-world's `siteValue` would make of it.
+    value: () => value,
   } as unknown as Tile);
+
+const valueOf = (tile: Tile): number =>
+  (tile as unknown as { value: () => number }).value();
 
 describe('patterned huts (civ-clone/web-renderer#1630)', (): void => {
   describe('patternedHut', (): void => {
@@ -215,7 +221,10 @@ describe('the four slots (civ-clone/web-renderer#655)', (): void => {
 
             return year;
           },
-        } as unknown as Year
+        } as unknown as Year,
+        undefined,
+        undefined,
+        valueOf
       )
     );
 
@@ -250,14 +259,16 @@ describe('the four slots (civ-clone/web-renderer#655)', (): void => {
       expect(slots({ cities: [[13, 12]] })[0]).instanceOf(City);
     });
 
-    it('gives gold on a poor site: not Grassland, Plains or River, or scoring under 150', (): void => {
-      expect(
-        slots({ site: square(10, 10, { terrain: new Desert() }) })[0]
-      ).instanceOf(Gold);
-      expect(slots({ site: square(10, 10, { score: 149 }) })[0]).instanceOf(
+    it('gives gold on a poor site: worth under 13 as a city site, as v474.05 values it', (): void => {
+      // Desert is worth 0 (civ1-world's `siteValue`), and v474.05 settles a tribe when the value `& 7` is over 4.
+      expect(slots({ site: square(10, 10, { value: 0 }) })[0]).instanceOf(Gold);
+      expect(slots({ site: square(10, 10, { value: 12 }) })[0]).instanceOf(
         Gold
       );
-      expect(slots({ site: square(10, 10, { score: 150 }) })[0]).instanceOf(
+      expect(slots({ site: square(10, 10, { value: 13 }) })[0]).instanceOf(
+        City
+      );
+      expect(slots({ site: square(10, 10, { value: 15 }) })[0]).instanceOf(
         City
       );
     });
@@ -390,7 +401,8 @@ describe("a hut's outcomes, in a game of their own", (): void => {
         { value: () => turn } as unknown as Turn,
         { value: () => -3000 } as unknown as Year,
         playerTreasuryRegistry as never,
-        rng
+        rng,
+        valueOf
       );
 
   const any = (cityRegistry: CityRegistry) => (ruleRegistry: RuleRegistry) =>
@@ -406,10 +418,12 @@ describe("a hut's outcomes, in a game of their own", (): void => {
     expectOwn(outcomes(slots(far)), ['City', 'Advance', 'Gold', 'Barbarians']);
     expectOwn(outcomes(slots(near)), ['Unit', 'Advance', 'Gold', 'Unit']);
     // A poor site, and the first turn: the tribe and the scrolls are gold.
-    expectOwn(
-      outcomes(slots(far, 1), square(10, 10, { terrain: new Desert() })),
-      ['Gold', 'Gold', 'Gold', 'Barbarians']
-    );
+    expectOwn(outcomes(slots(far, 1), square(10, 10, { value: 0 })), [
+      'Gold',
+      'Gold',
+      'Gold',
+      'Barbarians',
+    ]);
   });
 
   it('any outcome', (): void => {
@@ -461,7 +475,10 @@ describe('a hut offers nothing to a unit that scatters it (civ-clone/web-rendere
         cityRegistry,
         ruleRegistry,
         { value: () => 10 } as unknown as Turn,
-        { value: () => -3000 } as unknown as Year
+        { value: () => -3000 } as unknown as Year,
+        undefined,
+        undefined,
+        valueOf
       )
     );
 

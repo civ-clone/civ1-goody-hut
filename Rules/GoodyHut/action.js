@@ -12,6 +12,7 @@ const Year_1 = require("@civ-clone/core-game-year/Year");
 const Action_1 = require("@civ-clone/core-goody-hut/Rules/Action");
 const opensHuts_1 = require("../../lib/opensHuts");
 const civ1Distance_1 = require("@civ-clone/civ1-world/lib/civ1Distance");
+const siteValue_1 = require("@civ-clone/civ1-world/lib/siteValue");
 const Criterion_1 = require("@civ-clone/core-rule/Criterion");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
 const Food_1 = require("@civ-clone/base-terrain-yield-food/Food");
@@ -30,13 +31,11 @@ exports.TRIBE_FROM_CITIES = 4;
  */
 const unleashesBarbarians = (goodyHut, unit, cityRegistry) => (0, outcomes_1.remoteFromCities)(goodyHut, unit, exports.BARBARIANS_FROM_CITIES, cityRegistry);
 exports.unleashesBarbarians = unleashesBarbarians;
-/** A hut's site is good enough for a tribe to have settled it: Grassland, Plains or River, scoring 150 or more. */
-const goodSite = (goodyHut, unit) => (0, outcomes_1.onTerrain)([Terrains_1.Grassland, Terrains_1.Plains, Terrains_1.River])(goodyHut) &&
-    (0, outcomes_1.scoresAtLeast)([
-        [Food_1.default, 8],
-        [Production_1.default, 3],
-        [Trade_1.default, 1],
-    ], 150)(goodyHut, unit);
+/**
+ * A hut's site is good enough for a tribe to have settled it: v474.05 reads the square's value as a city site (civ1-world's
+ * `siteValue`, civd `score_sites`) `& 7` and settles above 4, a value of 13 or more (civ-clone/web-renderer#289).
+ */
+const goodSite = (goodyHut, siteValueOf = siteValue_1.default) => (siteValueOf(goodyHut.tile()) & 7) > 4;
 exports.goodSite = goodSite;
 /**
  * Whether a standing city of anyone's is nearer than `distance` to the hut, as v474.05 measures it (`near_city` and
@@ -67,12 +66,14 @@ const after1000AD = (year) => {
  *
  * Superseded by civ1-enhanced's "any hut outcome", under which `getAnyOutcomeRules` pick instead.
  */
-const getRules = (playerResearchRegistry = PlayerResearchRegistry_1.instance, cityRegistry = CityRegistry_1.instance, ruleRegistry = RuleRegistry_1.instance, turn = Turn_1.instance, year = Year_1.instance, playerTreasuryRegistry, randomNumberGenerator) => [
+const getRules = (playerResearchRegistry = PlayerResearchRegistry_1.instance, cityRegistry = CityRegistry_1.instance, ruleRegistry = RuleRegistry_1.instance, turn = Turn_1.instance, year = Year_1.instance, playerTreasuryRegistry, randomNumberGenerator, 
+// What the square's worth as a city site: civ1-world's `siteValue`, with the game's terrain features.
+siteValueOf = siteValue_1.default) => [
     new Action_1.default(RuleIds_1.SLOT_RULES.TRIBE, new Criterion_1.default(opensTo), new Effect_1.default((goodyHut, unit) => {
         if ((0, exports.cityNearerThan)(goodyHut, exports.TRIBE_FROM_CITIES, cityRegistry)) {
             return new GoodyHuts_1.Unit(goodyHut, unit, randomNumberGenerator, ruleRegistry);
         }
-        if (!(0, exports.goodSite)(goodyHut, unit)) {
+        if (!(0, exports.goodSite)(goodyHut, siteValueOf)) {
             return new GoodyHuts_1.Gold(goodyHut, unit, playerTreasuryRegistry);
         }
         return new GoodyHuts_1.City(goodyHut, unit, cityRegistry, ruleRegistry);

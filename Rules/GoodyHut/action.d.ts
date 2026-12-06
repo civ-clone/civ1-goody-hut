@@ -4,6 +4,7 @@ import { PlayerResearchRegistry } from '@civ-clone/core-science/PlayerResearchRe
 import { Turn } from '@civ-clone/core-turn-based-game/Turn';
 import { Year } from '@civ-clone/core-game-year/Year';
 import Action from '@civ-clone/core-goody-hut/Rules/Action';
+import Tile from '@civ-clone/core-world/Tile';
 import GoodyHut from '@civ-clone/core-goody-hut/GoodyHut';
 import PlayerUnit from '@civ-clone/core-unit/Unit';
 import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
@@ -19,10 +20,13 @@ export declare const unleashesBarbarians: (
   unit: PlayerUnit,
   cityRegistry: Pick<CityRegistry, 'entries' | 'getByPlayer'>
 ) => boolean;
-/** A hut's site is good enough for a tribe to have settled it: Grassland, Plains or River, scoring 150 or more. */
+/**
+ * A hut's site is good enough for a tribe to have settled it: v474.05 reads the square's value as a city site (civ1-world's
+ * `siteValue`, civd `score_sites`) `& 7` and settles above 4, a value of 13 or more (civ-clone/web-renderer#289).
+ */
 export declare const goodSite: (
   goodyHut: GoodyHut,
-  unit: PlayerUnit
+  siteValueOf?: (tile: Tile) => number
 ) => boolean;
 /**
  * Whether a standing city of anyone's is nearer than `distance` to the hut, as v474.05 measures it (`near_city` and
@@ -51,7 +55,8 @@ export declare const getRules: (
   turn?: Turn,
   year?: Year,
   playerTreasuryRegistry?: PlayerTreasuryRegistry,
-  randomNumberGenerator?: () => number
+  randomNumberGenerator?: () => number,
+  siteValueOf?: (tile: Tile) => number
 ) => Action[];
 /**
  * The outcomes a hut has always offered, picked evenly among those whose conditions hold. Not registered here:

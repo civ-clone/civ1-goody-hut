@@ -25,6 +25,8 @@ import Action from '@civ-clone/core-goody-hut/Rules/Action';
 import opensHuts from '../../lib/opensHuts';
 import GoodyHutAction from '@civ-clone/core-goody-hut/Action';
 import civ1Distance from '@civ-clone/civ1-world/lib/civ1Distance';
+import siteValue from '@civ-clone/civ1-world/lib/siteValue';
+import Tile from '@civ-clone/core-world/Tile';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
 import Food from '@civ-clone/base-terrain-yield-food/Food';
@@ -61,17 +63,14 @@ export const unleashesBarbarians = (
 ): boolean =>
   remoteFromCities(goodyHut, unit, BARBARIANS_FROM_CITIES, cityRegistry);
 
-/** A hut's site is good enough for a tribe to have settled it: Grassland, Plains or River, scoring 150 or more. */
-export const goodSite = (goodyHut: GoodyHut, unit: PlayerUnit): boolean =>
-  onTerrain([Grassland, Plains, River])(goodyHut) &&
-  scoresAtLeast(
-    [
-      [Food, 8],
-      [Production, 3],
-      [Trade, 1],
-    ],
-    150
-  )(goodyHut, unit);
+/**
+ * A hut's site is good enough for a tribe to have settled it: v474.05 reads the square's value as a city site (civ1-world's
+ * `siteValue`, civd `score_sites`) `& 7` and settles above 4, a value of 13 or more (civ-clone/web-renderer#289).
+ */
+export const goodSite = (
+  goodyHut: GoodyHut,
+  siteValueOf: (tile: Tile) => number = siteValue
+): boolean => (siteValueOf(goodyHut.tile()) & 7) > 4;
 
 /**
  * Whether a standing city of anyone's is nearer than `distance` to the hut, as v474.05 measures it (`near_city` and
@@ -117,7 +116,8 @@ export const getRules: (
   turn?: Turn,
   year?: Year,
   playerTreasuryRegistry?: PlayerTreasuryRegistry,
-  randomNumberGenerator?: () => number
+  randomNumberGenerator?: () => number,
+  siteValueOf?: (tile: Tile) => number
 ) => Action[] = (
   playerResearchRegistry: PlayerResearchRegistry = playerResearchRegistryInstance,
   cityRegistry: CityRegistry = cityRegistryInstance,
@@ -125,7 +125,9 @@ export const getRules: (
   turn: Turn = turnInstance,
   year: Year = yearInstance,
   playerTreasuryRegistry?: PlayerTreasuryRegistry,
-  randomNumberGenerator?: () => number
+  randomNumberGenerator?: () => number,
+  // What the square's worth as a city site: civ1-world's `siteValue`, with the game's terrain features.
+  siteValueOf: (tile: Tile) => number = siteValue
 ): Action[] => [
   new Action(
     SLOT_RULES.TRIBE,
@@ -135,7 +137,7 @@ export const getRules: (
         return new Unit(goodyHut, unit, randomNumberGenerator, ruleRegistry);
       }
 
-      if (!goodSite(goodyHut, unit)) {
+      if (!goodSite(goodyHut, siteValueOf)) {
         return new Gold(goodyHut, unit, playerTreasuryRegistry);
       }
 
