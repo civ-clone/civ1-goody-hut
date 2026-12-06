@@ -6,6 +6,8 @@ import action, {
   cityNearerThan,
 } from '../Rules/GoodyHut/action';
 import ActionRule from '@civ-clone/core-goody-hut/Rules/Action';
+import Air from '@civ-clone/base-unit-type-air/Air';
+import Barbarian from '@civ-clone/base-civilization-barbarian/Barbarian';
 import { City as BaseCity } from '@civ-clone/base-goody-hut-city/City';
 import Built from '@civ-clone/core-world/Rules/Built';
 import CityRegistry from '@civ-clone/core-city/CityRegistry';
@@ -44,8 +46,8 @@ const square = (
   {
     land = true,
     terrain = new Grassland() as Terrain,
-    score = 200,
-  }: { land?: boolean; terrain?: Terrain; score?: number } = {}
+    value = 13,
+  }: { land?: boolean; terrain?: Terrain; value?: number } = {}
 ): Tile =>
   ({
     x: () => x,
@@ -56,11 +58,17 @@ const square = (
       Math.hypot(other.x() - x, other.y() - y),
     isLand: () => land,
     terrain: () => terrain,
+    // For Civ1 Enhanced's any-outcome rules, which score the site as before.
     getSurroundingArea: () =>
       Object.assign([], {
-        score: () => score,
+        score: () => 200,
       }),
+    // What civ1-world's `siteValue` would make of it.
+    value: () => value,
   } as unknown as Tile);
+
+const valueOf = (tile: Tile): number =>
+  (tile as unknown as { value: () => number }).value();
 
 describe('patterned huts (civ-clone/web-renderer#1630)', (): void => {
   describe('patternedHut', (): void => {
@@ -213,7 +221,10 @@ describe('the four slots (civ-clone/web-renderer#655)', (): void => {
 
             return year;
           },
-        } as unknown as Year
+        } as unknown as Year,
+        undefined,
+        undefined,
+        valueOf
       )
     );
 
@@ -248,14 +259,16 @@ describe('the four slots (civ-clone/web-renderer#655)', (): void => {
       expect(slots({ cities: [[13, 12]] })[0]).instanceOf(City);
     });
 
-    it('gives gold on a poor site: not Grassland, Plains or River, or scoring under 150', (): void => {
-      expect(
-        slots({ site: square(10, 10, { terrain: new Desert() }) })[0]
-      ).instanceOf(Gold);
-      expect(slots({ site: square(10, 10, { score: 149 }) })[0]).instanceOf(
+    it('gives gold on a poor site: worth under 13 as a city site, as v474.05 values it', (): void => {
+      // Desert is worth 0 (civ1-world's `siteValue`), and v474.05 settles a tribe when the value `& 7` is over 4.
+      expect(slots({ site: square(10, 10, { value: 0 }) })[0]).instanceOf(Gold);
+      expect(slots({ site: square(10, 10, { value: 12 }) })[0]).instanceOf(
         Gold
       );
-      expect(slots({ site: square(10, 10, { score: 150 }) })[0]).instanceOf(
+      expect(slots({ site: square(10, 10, { value: 13 }) })[0]).instanceOf(
+        City
+      );
+      expect(slots({ site: square(10, 10, { value: 15 }) })[0]).instanceOf(
         City
       );
     });
@@ -388,7 +401,8 @@ describe("a hut's outcomes, in a game of their own", (): void => {
         { value: () => turn } as unknown as Turn,
         { value: () => -3000 } as unknown as Year,
         playerTreasuryRegistry as never,
-        rng
+        rng,
+        valueOf
       );
 
   const any = (cityRegistry: CityRegistry) => (ruleRegistry: RuleRegistry) =>
@@ -404,10 +418,12 @@ describe("a hut's outcomes, in a game of their own", (): void => {
     expectOwn(outcomes(slots(far)), ['City', 'Advance', 'Gold', 'Barbarians']);
     expectOwn(outcomes(slots(near)), ['Unit', 'Advance', 'Gold', 'Unit']);
     // A poor site, and the first turn: the tribe and the scrolls are gold.
-    expectOwn(
-      outcomes(slots(far, 1), square(10, 10, { terrain: new Desert() })),
-      ['Gold', 'Gold', 'Gold', 'Barbarians']
-    );
+    expectOwn(outcomes(slots(far, 1), square(10, 10, { value: 0 })), [
+      'Gold',
+      'Gold',
+      'Gold',
+      'Barbarians',
+    ]);
   });
 
   it('any outcome', (): void => {
@@ -436,5 +452,54 @@ describe("a hut's outcomes, in a game of their own", (): void => {
     }
 
     expect(performed).deep.equal([ruleRegistry]);
+  });
+});
+
+describe('a hut offers nothing to a unit that scatters it (civ-clone/web-renderer#1638)', (): void => {
+  const offered = (
+    factory: typeof action | typeof getAnyOutcomeRules,
+    unit: PlayerUnit
+  ): GoodyHutAction[] => {
+    const ruleRegistry = new RuleRegistry(),
+      cityRegistry = {
+        entries: () => [],
+        getByPlayer: () => [{}],
+      } as unknown as CityRegistry,
+      playerResearchRegistry = {
+        getByPlayer: () => ({ available: () => [{ repeatable: false }] }),
+      } as unknown as PlayerResearchRegistry;
+
+    ruleRegistry.register(
+      ...(factory as typeof action)(
+        playerResearchRegistry,
+        cityRegistry,
+        ruleRegistry,
+        { value: () => 10 } as unknown as Turn,
+        { value: () => -3000 } as unknown as Year,
+        undefined,
+        undefined,
+        valueOf
+      )
+    );
+
+    return ruleRegistry.process(
+      ActionRule,
+      new GoodyHut(square(10, 10), ruleRegistry),
+      unit
+    ) as GoodyHutAction[];
+  };
+
+  const unitOf = (civilization: object, aircraft = false): PlayerUnit =>
+    Object.assign(
+      Object.create(aircraft ? Air.prototype : PlayerUnit.prototype),
+      { player: () => ({ civilization: () => civilization }) }
+    );
+
+  [action, getAnyOutcomeRules].forEach((factory): void => {
+    it(`${factory.name}: a barbarian or an aircraft is offered nothing, anyone else something`, (): void => {
+      expect(offered(factory, unitOf(new Barbarian()))).to.deep.equal([]);
+      expect(offered(factory, unitOf({}, true))).to.deep.equal([]);
+      expect(offered(factory, unitOf({}))).length.above(0);
+    });
   });
 });

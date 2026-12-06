@@ -5,6 +5,8 @@ import goodyHutUnit from './Rules/GoodyHut/unit';
 import unitMoved from './Rules/Unit/moved';
 import worldBuilt from './Rules/World/built';
 import { Game, defaultGame } from '@civ-clone/core-game';
+import Tile from '@civ-clone/core-world/Tile';
+import siteValue from '@civ-clone/civ1-world/lib/siteValue';
 
 // Huts at random, and the outcomes a hut has always offered, picked evenly, are civ1-enhanced's to register: its
 //  "huts at random" and "any hut outcome" sets hold them, in place of v474.05's patterned huts and four slots, which are
@@ -18,7 +20,8 @@ export const register = (game: Game): void =>
       game.turn,
       game.year,
       game.playerTreasuries,
-      game.rng
+      game.rng,
+      (tile: Tile): number => siteValue(tile, game.terrainFeatures)
     ),
     ...goodyHutActionPerformed(game.engine),
     ...goodyHutDiscovered(game.goodyHuts, game.engine, game.rng),

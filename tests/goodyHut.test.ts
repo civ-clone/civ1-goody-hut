@@ -39,6 +39,8 @@ import discovered from '../Rules/GoodyHut/discovered';
 import distribution from '../Rules/GoodyHut/distribution';
 import { expect } from 'chai';
 import moved from '../Rules/Unit/moved';
+import opensHuts from '../lib/opensHuts';
+import Air from '@civ-clone/base-unit-type-air/Air';
 import unit from '../Rules/GoodyHut/unit';
 import Barbarian from '@civ-clone/base-civilization-barbarian/Barbarian';
 
@@ -111,39 +113,75 @@ describe('civ1-goody-hut', (): void => {
   });
 
   describe('when a unit moves', (): void => {
-    it('opens the hut on its square, unless it is a barbarian', (): void => {
+    // A unit on `tile`, of the barbarians or not, and an aircraft or not.
+    const unitOn = (
+      tile: Tile,
+      { barbarian = false, aircraft = false } = {}
+    ): PlayerUnit => {
+      const unit = Object.create(
+        aircraft ? Air.prototype : PlayerUnit.prototype
+      );
+
+      unit.player = () => playerOf(barbarian);
+      unit.tile = () => tile;
+
+      return unit;
+    };
+
+    const move = (...units: PlayerUnit[]): [PlayerUnit[], GoodyHutRegistry] => {
       const goodyHutRegistry = new GoodyHutRegistry(),
         ruleRegistry = new RuleRegistry(),
-        square = {} as Tile,
-        empty = {} as Tile,
-        opened: PlayerUnit[] = [],
-        hut = new GoodyHut(square, ruleRegistry),
-        unitOn = (tile: Tile, barbarian = false): PlayerUnit =>
-          ({
-            player: () => playerOf(barbarian),
-            tile: () => tile,
-          } as unknown as PlayerUnit);
+        opened: PlayerUnit[] = [];
 
-      goodyHutRegistry.register(hut);
+      goodyHutRegistry.register(new GoodyHut(square, ruleRegistry));
       ruleRegistry.register(
         ...moved(goodyHutRegistry),
         new Discovered(
           new Effect((goodyHut: GoodyHut, discoverer: PlayerUnit): void => {
-            expect(goodyHut).to.equal(hut);
             opened.push(discoverer);
           })
         )
       );
 
-      const barbarian = unitOn(square, true),
-        elsewhere = unitOn(empty),
-        explorer = unitOn(square);
-
-      [barbarian, elsewhere, explorer].forEach((movedUnit) =>
+      units.forEach((movedUnit) =>
         ruleRegistry.process(Moved, movedUnit, 'n' as any)
       );
 
+      return [opened, goodyHutRegistry];
+    };
+
+    const square = {} as Tile,
+      empty = {} as Tile;
+
+    it('opens the hut on its square', (): void => {
+      const explorer = unitOn(square),
+        [opened] = move(unitOn(empty), explorer);
+
       expect(opened).to.deep.equal([explorer]);
+    });
+
+    it('scatters the hut, giving nothing, if it is a barbarian or an aircraft (civ-clone/web-renderer#1638)', (): void => {
+      [{ barbarian: true }, { aircraft: true }].forEach((kind): void => {
+        const explorer = unitOn(square),
+          [opened, goodyHutRegistry] = move(unitOn(square, kind), explorer);
+
+        expect(opened).to.deep.equal([]);
+        expect(goodyHutRegistry.entries()).to.deep.equal([]);
+      });
+    });
+  });
+
+  describe('opensHuts', (): void => {
+    it('is false for a barbarian or an aircraft only', (): void => {
+      expect(
+        [
+          { player: () => playerOf() },
+          { player: () => playerOf(true) },
+          Object.assign(Object.create(Air.prototype), {
+            player: () => playerOf(),
+          }),
+        ].map((unit) => opensHuts(unit as PlayerUnit))
+      ).to.deep.equal([true, false, false]);
     });
   });
 

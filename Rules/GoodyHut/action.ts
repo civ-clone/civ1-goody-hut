@@ -22,8 +22,11 @@ import {
 } from '@civ-clone/core-turn-based-game/Turn';
 import { Year, instance as yearInstance } from '@civ-clone/core-game-year/Year';
 import Action from '@civ-clone/core-goody-hut/Rules/Action';
+import opensHuts from '../../lib/opensHuts';
 import GoodyHutAction from '@civ-clone/core-goody-hut/Action';
 import civ1Distance from '@civ-clone/civ1-world/lib/civ1Distance';
+import siteValue from '@civ-clone/civ1-world/lib/siteValue';
+import Tile from '@civ-clone/core-world/Tile';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
 import Food from '@civ-clone/base-terrain-yield-food/Food';
@@ -38,6 +41,10 @@ import Trade from '@civ-clone/base-terrain-yield-trade/Trade';
 
 // The treasuries a hut's gold goes to, typed from the action itself.
 type PlayerTreasuryRegistry = ConstructorParameters<typeof Gold>[2];
+
+// A hut offers nothing to a unit that scatters it: a Barbarian or an aircraft (civ-clone/web-renderer#1638).
+const opensTo = (goodyHut: GoodyHut, unit: PlayerUnit): boolean =>
+  opensHuts(unit);
 
 // No city of any civilization is nearer than this to a hut that unleashes barbarians.
 export const BARBARIANS_FROM_CITIES = 4;
@@ -56,17 +63,14 @@ export const unleashesBarbarians = (
 ): boolean =>
   remoteFromCities(goodyHut, unit, BARBARIANS_FROM_CITIES, cityRegistry);
 
-/** A hut's site is good enough for a tribe to have settled it: Grassland, Plains or River, scoring 150 or more. */
-export const goodSite = (goodyHut: GoodyHut, unit: PlayerUnit): boolean =>
-  onTerrain([Grassland, Plains, River])(goodyHut) &&
-  scoresAtLeast(
-    [
-      [Food, 8],
-      [Production, 3],
-      [Trade, 1],
-    ],
-    150
-  )(goodyHut, unit);
+/**
+ * A hut's site is good enough for a tribe to have settled it: v474.05 reads the square's value as a city site (civ1-world's
+ * `siteValue`, civd `score_sites`) `& 7` and settles above 4, a value of 13 or more (civ-clone/web-renderer#289).
+ */
+export const goodSite = (
+  goodyHut: GoodyHut,
+  siteValueOf: (tile: Tile) => number = siteValue
+): boolean => (siteValueOf(goodyHut.tile()) & 7) > 4;
 
 /**
  * Whether a standing city of anyone's is nearer than `distance` to the hut, as v474.05 measures it (`near_city` and
@@ -112,7 +116,8 @@ export const getRules: (
   turn?: Turn,
   year?: Year,
   playerTreasuryRegistry?: PlayerTreasuryRegistry,
-  randomNumberGenerator?: () => number
+  randomNumberGenerator?: () => number,
+  siteValueOf?: (tile: Tile) => number
 ) => Action[] = (
   playerResearchRegistry: PlayerResearchRegistry = playerResearchRegistryInstance,
   cityRegistry: CityRegistry = cityRegistryInstance,
@@ -120,16 +125,19 @@ export const getRules: (
   turn: Turn = turnInstance,
   year: Year = yearInstance,
   playerTreasuryRegistry?: PlayerTreasuryRegistry,
-  randomNumberGenerator?: () => number
+  randomNumberGenerator?: () => number,
+  // What the square's worth as a city site: civ1-world's `siteValue`, with the game's terrain features.
+  siteValueOf: (tile: Tile) => number = siteValue
 ): Action[] => [
   new Action(
     SLOT_RULES.TRIBE,
+    new Criterion(opensTo),
     new Effect((goodyHut: GoodyHut, unit: PlayerUnit): GoodyHutAction => {
       if (cityNearerThan(goodyHut, TRIBE_FROM_CITIES, cityRegistry)) {
         return new Unit(goodyHut, unit, randomNumberGenerator, ruleRegistry);
       }
 
-      if (!goodSite(goodyHut, unit)) {
+      if (!goodSite(goodyHut, siteValueOf)) {
         return new Gold(goodyHut, unit, playerTreasuryRegistry);
       }
 
@@ -138,6 +146,7 @@ export const getRules: (
   ),
   new Action(
     SLOT_RULES.SCROLLS,
+    new Criterion(opensTo),
     new Effect(
       (goodyHut: GoodyHut, unit: PlayerUnit): GoodyHutAction =>
         // The game's first turn is v474.05's turn 0.
@@ -155,6 +164,7 @@ export const getRules: (
   ),
   new Action(
     SLOT_RULES.GOLD,
+    new Criterion(opensTo),
     new Effect(
       (goodyHut: GoodyHut, unit: PlayerUnit): GoodyHutAction =>
         new Gold(goodyHut, unit, playerTreasuryRegistry)
@@ -162,6 +172,7 @@ export const getRules: (
   ),
   new Action(
     SLOT_RULES.BARBARIANS,
+    new Criterion(opensTo),
     new Effect(
       (goodyHut: GoodyHut, unit: PlayerUnit): GoodyHutAction =>
         cityRegistry.getByPlayer(unit.player()).length > 0 &&
@@ -195,6 +206,7 @@ export const getAnyOutcomeRules: (
   //  a Future Technology's never are (OpenCivOne `UnitManagement.cs` `F0_1866_1931_FoundAncientWisdom`).
   new Action(
     ANY_OUTCOME_RULES.ADVANCE,
+    new Criterion(opensTo),
     new Criterion(advanceToLearn(playerResearchRegistry)),
     new Effect(
       (goodyHut: GoodyHut, unit: PlayerUnit) =>
@@ -208,6 +220,7 @@ export const getAnyOutcomeRules: (
   ),
   new Action(
     ANY_OUTCOME_RULES.CITY,
+    new Criterion(opensTo),
     new Criterion(onTerrain([Grassland, Plains, River])),
     new Criterion(
       scoresAtLeast(
@@ -227,6 +240,7 @@ export const getAnyOutcomeRules: (
   ),
   new Action(
     ANY_OUTCOME_RULES.GOLD,
+    new Criterion(opensTo),
     new Effect(
       (goodyHut: GoodyHut, unit: PlayerUnit) =>
         new Gold(goodyHut, unit, playerTreasuryRegistry)
@@ -236,6 +250,7 @@ export const getAnyOutcomeRules: (
   //  (civ-clone/web-renderer#172).
   new Action(
     ANY_OUTCOME_RULES.BARBARIANS,
+    new Criterion(opensTo),
     new Effect((goodyHut: GoodyHut, unit: PlayerUnit) =>
       unleashesBarbarians(goodyHut, unit, cityRegistry)
         ? new Barbarians(goodyHut, unit, ruleRegistry)
