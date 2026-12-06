@@ -1,0 +1,14 @@
+/**
+ * Whether v474.05 puts a hut on the square at `x`, `y` of a world `height` rows tall, from the world's seed: one square
+ * of a four-by-four block, picked as a special resource's square is (civ1-world's `patternedSpecial`), but from the
+ * seed plus 8 and out of 32 rather than 16, so only about one block in two has one. None on the two rows at each pole.
+ * The terrain doesn't count here, except that a hut is never on water (civd `MAP.C` ~587 `has_hut`,
+ * civ-clone/web-renderer#1630).
+ */
+export declare const patternedHut: (
+  x: number,
+  y: number,
+  height: number,
+  seed: number
+) => boolean;
+export default patternedHut;

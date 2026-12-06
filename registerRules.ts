@@ -1,21 +1,28 @@
 import goodyHutAction from './Rules/GoodyHut/action';
 import goodyHutActionPerformed from './Rules/GoodyHut/action-performed';
 import goodyHutDiscovered from './Rules/GoodyHut/discovered';
-import goodyHutDistribution from './Rules/GoodyHut/distribution';
 import goodyHutUnit from './Rules/GoodyHut/unit';
 import unitMoved from './Rules/Unit/moved';
 import worldBuilt from './Rules/World/built';
 import { Game, defaultGame } from '@civ-clone/core-game';
 
+// Huts at random, and the outcomes a hut has always offered, picked evenly, are civ1-enhanced's to register: its
+//  "huts at random" and "any hut outcome" sets hold them, in place of v474.05's patterned huts and four slots, which are
+//  registered here (civ-clone/web-renderer#1630, #655).
 export const register = (game: Game): void =>
   game.rules.register(
-    ...goodyHutAction(game.playerResearch, game.cities, game.rules),
+    ...goodyHutAction(
+      game.playerResearch,
+      game.cities,
+      game.rules,
+      game.turn,
+      game.year
+    ),
     ...goodyHutActionPerformed(game.engine),
     ...goodyHutDiscovered(game.goodyHuts, game.engine, game.rng),
-    ...goodyHutDistribution(game.goodyHuts, game.rng),
     ...goodyHutUnit(game.goodyHuts, game.rng, game.rules),
     ...unitMoved(game.goodyHuts),
-    ...worldBuilt(game.goodyHuts, game.rules)
+    ...worldBuilt(game.goodyHuts, game.rules, game.rng)
   );
 
 // The plugin loader imports each package for this side effect. Until it passes

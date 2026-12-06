@@ -45,11 +45,13 @@
     "@civ-clone/core-city": "^0.1.0",
     "@civ-clone/core-engine": "^0.1.0",
     "@civ-clone/core-game": "^0.1.1",
+    "@civ-clone/core-game-year": "^0.1.6",
     "@civ-clone/core-goody-hut": "^0.1.0",
     "@civ-clone/core-random": "^0.1.0",
     "@civ-clone/core-rule": "^0.1.0",
     "@civ-clone/core-science": "^0.1.0",
+    "@civ-clone/core-turn-based-game": "^0.1.10",
     "@civ-clone/core-unit": "^0.1.0",
-    "@civ-clone/core-world": "^0.1.24"
+    "@civ-clone/core-world": "^0.1.26"
   }
 }

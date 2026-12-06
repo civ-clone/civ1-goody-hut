@@ -28,12 +28,13 @@ import Tile from '@civ-clone/core-world/Tile';
 import Trade from '@civ-clone/base-terrain-yield-trade/Trade';
 import UnitRule from '@civ-clone/base-goody-hut-unit/Rules/Unit';
 import World from '@civ-clone/core-world/World';
-import action, {
+import {
   BARBARIANS_FROM_CITIES,
+  getAnyOutcomeRules,
   unleashesBarbarians,
 } from '../Rules/GoodyHut/action';
 import actionPerformed from '../Rules/GoodyHut/action-performed';
-import built from '../Rules/World/built';
+import { getRandomRules } from '../Rules/World/built';
 import discovered from '../Rules/GoodyHut/discovered';
 import distribution from '../Rules/GoodyHut/distribution';
 import { expect } from 'chai';
@@ -66,7 +67,7 @@ const playerOf = (barbarian = false): Player =>
   } as unknown as Player);
 
 describe('civ1-goody-hut', (): void => {
-  describe('distribution, when the world is built', (): void => {
+  describe('distribution at random, when the world is built', (): void => {
     it('puts a hut on land with no hut within 3, on a 1 in 20 roll drawn only for squares that pass the rest', (): void => {
       const goodyHutRegistry = new GoodyHutRegistry(),
         ruleRegistry = new RuleRegistry(),
@@ -93,7 +94,7 @@ describe('civ1-goody-hut', (): void => {
 
       ruleRegistry.register(
         ...distribution(goodyHutRegistry, rng),
-        ...built(goodyHutRegistry, ruleRegistry)
+        ...getRandomRules(goodyHutRegistry, ruleRegistry)
       );
 
       ruleRegistry.process(Built, {
@@ -199,7 +200,7 @@ describe('civ1-goody-hut', (): void => {
     });
   });
 
-  describe('what a hut offers', (): void => {
+  describe('what a hut offers, any outcome evenly', (): void => {
     const setUp = ({
       terrain = new Grassland() as Terrain,
       score = 150,
@@ -237,7 +238,11 @@ describe('civ1-goody-hut', (): void => {
         } as unknown as CityRegistry;
 
       ruleRegistry.register(
-        ...action(playerResearchRegistry, cityRegistry, ruleRegistry)
+        ...getAnyOutcomeRules(
+          playerResearchRegistry,
+          cityRegistry,
+          ruleRegistry
+        )
       );
 
       return {
@@ -331,7 +336,7 @@ describe('civ1-goody-hut', (): void => {
       } as unknown as CityRegistry;
 
       ruleRegistry.register(
-        ...action(
+        ...getAnyOutcomeRules(
           {
             getByPlayer: () => ({ available: () => [] }),
           } as unknown as PlayerResearchRegistry,

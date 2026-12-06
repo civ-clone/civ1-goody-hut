@@ -1,10 +1,13 @@
 import { CityRegistry } from '@civ-clone/core-city/CityRegistry';
 import { PlayerResearchRegistry } from '@civ-clone/core-science/PlayerResearchRegistry';
+import { Turn } from '@civ-clone/core-turn-based-game/Turn';
+import { Year } from '@civ-clone/core-game-year/Year';
 import Action from '@civ-clone/core-goody-hut/Rules/Action';
 import GoodyHut from '@civ-clone/core-goody-hut/GoodyHut';
 import PlayerUnit from '@civ-clone/core-unit/Unit';
 import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 export declare const BARBARIANS_FROM_CITIES = 4;
+export declare const TRIBE_FROM_CITIES = 4;
 /**
  * Whether a hut unleashes barbarians rather than mercenaries: v474.05's fourth outcome does when the player has a
  * city and no city of anyone's is within 4 squares (OpenCiv1 `Segment_1866`, 0x1b88).
@@ -14,7 +17,44 @@ export declare const unleashesBarbarians: (
   unit: PlayerUnit,
   cityRegistry: Pick<CityRegistry, 'entries' | 'getByPlayer'>
 ) => boolean;
+/** A hut's site is good enough for a tribe to have settled it: Grassland, Plains or River, scoring 150 or more. */
+export declare const goodSite: (
+  goodyHut: GoodyHut,
+  unit: PlayerUnit
+) => boolean;
+/**
+ * Whether a standing city of anyone's is nearer than `distance` to the hut, as v474.05 measures it (`near_city` and
+ * `map_dist`, civ1-world's `civ1Distance`).
+ */
+export declare const cityNearerThan: (
+  goodyHut: GoodyHut,
+  distance: number,
+  cityRegistry: Pick<CityRegistry, 'entries'>
+) => boolean;
+/**
+ * v474.05's four slots (civd `UNITS.C` ~626 `enter_hut`, civ-clone/web-renderer#655): each always offered, so the one
+ * roll that picks among them (`performRandomAction`) picks each as often, as `rand_scaled(4)` does. Each falls back as
+ * the original does:
+ * - a tribe: mercenaries if a city of anyone's is within 4, gold if the site is poor, otherwise a city;
+ * - scrolls of ancient wisdom: an advance, but gold on the first turn, after 1000 AD, or with nothing to learn;
+ * - 50 gold;
+ * - barbarians: mercenaries near a city or before the player has one (civ-clone/web-renderer#172).
+ *
+ * Superseded by civ1-enhanced's "any hut outcome", under which `getAnyOutcomeRules` pick instead.
+ */
 export declare const getRules: (
+  playerResearchRegistry?: PlayerResearchRegistry,
+  cityRegistry?: CityRegistry,
+  ruleRegistry?: RuleRegistry,
+  turn?: Turn,
+  year?: Year
+) => Action[];
+/**
+ * The outcomes a hut has always offered, picked evenly among those whose conditions hold. Not registered here:
+ * civ1-enhanced's "any hut outcome" set registers them, in place of the four slots. Their order is the order the one
+ * roll picks from, so it stays as it was.
+ */
+export declare const getAnyOutcomeRules: (
   playerResearchRegistry?: PlayerResearchRegistry,
   cityRegistry?: CityRegistry,
   ruleRegistry?: RuleRegistry
