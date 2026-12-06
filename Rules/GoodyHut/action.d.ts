@@ -1,3 +1,4 @@
+import { Gold } from '../../GoodyHuts';
 import { CityRegistry } from '@civ-clone/core-city/CityRegistry';
 import { PlayerResearchRegistry } from '@civ-clone/core-science/PlayerResearchRegistry';
 import { Turn } from '@civ-clone/core-turn-based-game/Turn';
@@ -6,6 +7,7 @@ import Action from '@civ-clone/core-goody-hut/Rules/Action';
 import GoodyHut from '@civ-clone/core-goody-hut/GoodyHut';
 import PlayerUnit from '@civ-clone/core-unit/Unit';
 import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
+type PlayerTreasuryRegistry = ConstructorParameters<typeof Gold>[2];
 export declare const BARBARIANS_FROM_CITIES = 4;
 export declare const TRIBE_FROM_CITIES = 4;
 /**
@@ -47,7 +49,9 @@ export declare const getRules: (
   cityRegistry?: CityRegistry,
   ruleRegistry?: RuleRegistry,
   turn?: Turn,
-  year?: Year
+  year?: Year,
+  playerTreasuryRegistry?: PlayerTreasuryRegistry,
+  randomNumberGenerator?: () => number
 ) => Action[];
 /**
  * The outcomes a hut has always offered, picked evenly among those whose conditions hold. Not registered here:
@@ -57,6 +61,8 @@ export declare const getRules: (
 export declare const getAnyOutcomeRules: (
   playerResearchRegistry?: PlayerResearchRegistry,
   cityRegistry?: CityRegistry,
-  ruleRegistry?: RuleRegistry
+  ruleRegistry?: RuleRegistry,
+  playerTreasuryRegistry?: PlayerTreasuryRegistry,
+  randomNumberGenerator?: () => number
 ) => Action[];
 export default getRules;

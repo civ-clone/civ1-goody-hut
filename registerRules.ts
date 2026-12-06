@@ -16,7 +16,9 @@ export const register = (game: Game): void =>
       game.cities,
       game.rules,
       game.turn,
-      game.year
+      game.year,
+      game.playerTreasuries,
+      game.rng
     ),
     ...goodyHutActionPerformed(game.engine),
     ...goodyHutDiscovered(game.goodyHuts, game.engine, game.rng),

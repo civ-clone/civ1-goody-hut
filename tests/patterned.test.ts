@@ -2,6 +2,7 @@ import { Advance, Barbarians, City, Gold, Unit } from '../GoodyHuts';
 import { Desert, Grassland } from '@civ-clone/civ1-world/Terrains';
 import action, {
   TRIBE_FROM_CITIES,
+  getAnyOutcomeRules,
   cityNearerThan,
 } from '../Rules/GoodyHut/action';
 import ActionRule from '@civ-clone/core-goody-hut/Rules/Action';
@@ -296,5 +297,98 @@ describe('the four slots (civ-clone/web-renderer#655)', (): void => {
         entries: () => [{ destroyed: () => true, tile: () => square(10, 11) }],
       } as unknown as CityRegistry)
     ).false;
+  });
+});
+
+describe("a hut's outcomes, in a game of their own", (): void => {
+  // Each outcome is given the game's registries and random source, not the defaults (civ-clone/civ1-enhanced#24).
+  const player = { civilization: () => ({}) } as unknown as Player,
+    explorer = { player: () => player } as unknown as PlayerUnit,
+    cityRegistry = {
+      entries: () => [],
+      getByPlayer: () => [{}],
+    } as unknown as CityRegistry,
+    playerResearchRegistry = {
+      getByPlayer: () => ({ available: () => [{ repeatable: false }] }),
+    } as unknown as PlayerResearchRegistry,
+    playerTreasuryRegistry = {},
+    rng = (): number => 0;
+
+  const outcomes = (
+    factory: (ruleRegistry: RuleRegistry) => ActionRule[]
+  ): [RuleRegistry, GoodyHutAction[]] => {
+    const ruleRegistry = new RuleRegistry();
+
+    ruleRegistry.register(...factory(ruleRegistry));
+
+    return [
+      ruleRegistry,
+      ruleRegistry.process(
+        ActionRule,
+        new GoodyHut(square(10, 10), ruleRegistry),
+        explorer
+      ) as GoodyHutAction[],
+    ];
+  };
+
+  const expectOwn = (
+    ruleRegistry: RuleRegistry,
+    actions: GoodyHutAction[]
+  ): void => {
+    expect(actions.length).above(0);
+
+    actions.forEach((action: any): void => {
+      if (action instanceof City) {
+        expect(action._cityRegistry).equal(cityRegistry);
+      }
+
+      if (action instanceof Advance) {
+        expect(action._playerResearchRegistry).equal(playerResearchRegistry);
+        expect(action._randomNumberGenerator).equal(rng);
+      }
+
+      if (action instanceof Gold) {
+        expect(action._playerTreasuryRegistry).equal(playerTreasuryRegistry);
+      }
+
+      if (action instanceof Unit) {
+        expect(action._randomNumberGenerator).equal(rng);
+        expect(action._ruleRegistry).equal(ruleRegistry);
+      }
+
+      if (action instanceof Barbarians) {
+        expect(action._ruleRegistry).equal(ruleRegistry);
+      }
+    });
+  };
+
+  it("v474.05's four slots", (): void => {
+    expectOwn(
+      ...outcomes((ruleRegistry) =>
+        action(
+          playerResearchRegistry,
+          cityRegistry,
+          ruleRegistry,
+          { value: () => 10 } as unknown as Turn,
+          { value: () => -3000 } as unknown as Year,
+          playerTreasuryRegistry as never,
+          rng
+        )
+      )
+    );
+  });
+
+  it('any outcome', (): void => {
+    expectOwn(
+      ...outcomes((ruleRegistry) =>
+        getAnyOutcomeRules(
+          playerResearchRegistry,
+          cityRegistry,
+          ruleRegistry,
+          playerTreasuryRegistry as never,
+          rng
+        )
+      )
+    );
   });
 });

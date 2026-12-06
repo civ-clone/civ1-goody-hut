@@ -36,6 +36,9 @@ import {
 } from '@civ-clone/core-rule/RuleRegistry';
 import Trade from '@civ-clone/base-terrain-yield-trade/Trade';
 
+// The treasuries a hut's gold goes to, typed from the action itself.
+type PlayerTreasuryRegistry = ConstructorParameters<typeof Gold>[2];
+
 // No city of any civilization is nearer than this to a hut that unleashes barbarians.
 export const BARBARIANS_FROM_CITIES = 4;
 
@@ -107,23 +110,27 @@ export const getRules: (
   cityRegistry?: CityRegistry,
   ruleRegistry?: RuleRegistry,
   turn?: Turn,
-  year?: Year
+  year?: Year,
+  playerTreasuryRegistry?: PlayerTreasuryRegistry,
+  randomNumberGenerator?: () => number
 ) => Action[] = (
   playerResearchRegistry: PlayerResearchRegistry = playerResearchRegistryInstance,
   cityRegistry: CityRegistry = cityRegistryInstance,
   ruleRegistry: RuleRegistry = ruleRegistryInstance,
   turn: Turn = turnInstance,
-  year: Year = yearInstance
+  year: Year = yearInstance,
+  playerTreasuryRegistry?: PlayerTreasuryRegistry,
+  randomNumberGenerator?: () => number
 ): Action[] => [
   new Action(
     SLOT_RULES.TRIBE,
     new Effect((goodyHut: GoodyHut, unit: PlayerUnit): GoodyHutAction => {
       if (cityNearerThan(goodyHut, TRIBE_FROM_CITIES, cityRegistry)) {
-        return new Unit(goodyHut, unit);
+        return new Unit(goodyHut, unit, randomNumberGenerator, ruleRegistry);
       }
 
       if (!goodSite(goodyHut, unit)) {
-        return new Gold(goodyHut, unit);
+        return new Gold(goodyHut, unit, playerTreasuryRegistry);
       }
 
       return new City(goodyHut, unit, cityRegistry);
@@ -137,15 +144,20 @@ export const getRules: (
         turn.value() <= 1 ||
         after1000AD(year) ||
         !advanceToLearn(playerResearchRegistry)(goodyHut, unit)
-          ? new Gold(goodyHut, unit)
-          : new Advance(goodyHut, unit, playerResearchRegistry)
+          ? new Gold(goodyHut, unit, playerTreasuryRegistry)
+          : new Advance(
+              goodyHut,
+              unit,
+              playerResearchRegistry,
+              randomNumberGenerator
+            )
     )
   ),
   new Action(
     SLOT_RULES.GOLD,
     new Effect(
       (goodyHut: GoodyHut, unit: PlayerUnit): GoodyHutAction =>
-        new Gold(goodyHut, unit)
+        new Gold(goodyHut, unit, playerTreasuryRegistry)
     )
   ),
   new Action(
@@ -155,7 +167,7 @@ export const getRules: (
         cityRegistry.getByPlayer(unit.player()).length > 0 &&
         !cityNearerThan(goodyHut, BARBARIANS_FROM_CITIES, cityRegistry)
           ? new Barbarians(goodyHut, unit, ruleRegistry)
-          : new Unit(goodyHut, unit)
+          : new Unit(goodyHut, unit, randomNumberGenerator, ruleRegistry)
     )
   ),
 ];
@@ -168,11 +180,15 @@ export const getRules: (
 export const getAnyOutcomeRules: (
   playerResearchRegistry?: PlayerResearchRegistry,
   cityRegistry?: CityRegistry,
-  ruleRegistry?: RuleRegistry
+  ruleRegistry?: RuleRegistry,
+  playerTreasuryRegistry?: PlayerTreasuryRegistry,
+  randomNumberGenerator?: () => number
 ) => Action[] = (
   playerResearchRegistry: PlayerResearchRegistry = playerResearchRegistryInstance,
   cityRegistry: CityRegistry = cityRegistryInstance,
-  ruleRegistry: RuleRegistry = ruleRegistryInstance
+  ruleRegistry: RuleRegistry = ruleRegistryInstance,
+  playerTreasuryRegistry?: PlayerTreasuryRegistry,
+  randomNumberGenerator?: () => number
 ): Action[] => [
   // TODO: Have an action for when there are no actions ("The hut is long abandoned...")
   // Never a repeatable advance (Future Technology): v474.05 only offers an advance whose prerequisites are known, and
@@ -181,7 +197,13 @@ export const getAnyOutcomeRules: (
     ANY_OUTCOME_RULES.ADVANCE,
     new Criterion(advanceToLearn(playerResearchRegistry)),
     new Effect(
-      (goodyHut: GoodyHut, unit: PlayerUnit) => new Advance(goodyHut, unit)
+      (goodyHut: GoodyHut, unit: PlayerUnit) =>
+        new Advance(
+          goodyHut,
+          unit,
+          playerResearchRegistry,
+          randomNumberGenerator
+        )
     )
   ),
   new Action(
@@ -199,13 +221,15 @@ export const getAnyOutcomeRules: (
     ),
     new Criterion(noCityWithin(4, cityRegistry)),
     new Effect(
-      (goodyHut: GoodyHut, unit: PlayerUnit) => new City(goodyHut, unit)
+      (goodyHut: GoodyHut, unit: PlayerUnit) =>
+        new City(goodyHut, unit, cityRegistry)
     )
   ),
   new Action(
     ANY_OUTCOME_RULES.GOLD,
     new Effect(
-      (goodyHut: GoodyHut, unit: PlayerUnit) => new Gold(goodyHut, unit)
+      (goodyHut: GoodyHut, unit: PlayerUnit) =>
+        new Gold(goodyHut, unit, playerTreasuryRegistry)
     )
   ),
   // v474.05's fourth outcome: barbarians, or mercenaries near a city or before the player has one
@@ -215,7 +239,7 @@ export const getAnyOutcomeRules: (
     new Effect((goodyHut: GoodyHut, unit: PlayerUnit) =>
       unleashesBarbarians(goodyHut, unit, cityRegistry)
         ? new Barbarians(goodyHut, unit, ruleRegistry)
-        : new Unit(goodyHut, unit)
+        : new Unit(goodyHut, unit, randomNumberGenerator, ruleRegistry)
     )
   ),
 ];
