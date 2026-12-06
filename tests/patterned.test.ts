@@ -352,6 +352,7 @@ describe("a hut's outcomes, in a game of their own", (): void => {
       if (action instanceof City) {
         expect(action._cityRegistry).not.undefined;
         expect([near, far]).include(action._cityRegistry);
+        expect(action._ruleRegistry).equal(ruleRegistry);
       }
 
       if (action instanceof Advance) {
