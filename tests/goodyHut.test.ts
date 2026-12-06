@@ -371,17 +371,72 @@ describe('civ1-goody-hut', (): void => {
   });
 
   describe('mercenaries', (): void => {
+    const map = {
+        topology: () => ({
+          logicalDelta: (x1: number, y1: number, x2: number, y2: number) => [
+            x2 - x1,
+            y2 - y1,
+          ],
+        }),
+      },
+      at = (x: number, y: number): Tile =>
+        ({ x: () => x, y: () => y, map: () => map } as unknown as Tile),
+      cityAt = (
+        x: number,
+        y: number,
+        owner: Player,
+        destroyed = false
+      ): object => ({
+        tile: () => at(x, y),
+        player: () => owner,
+        destroyed: () => destroyed,
+      }),
+      raise = (
+        cities: (object | ((player: Player) => object))[],
+        roll = 0.49
+      ): PlayerUnit => {
+        const ruleRegistry = new RuleRegistry(),
+          player = playerOf(),
+          square = at(10, 10),
+          explorer = {
+            player: () => player,
+            tile: () => square,
+          } as unknown as PlayerUnit,
+          { rng } = sequence(roll);
+
+        ruleRegistry.register(
+          ...unit(new GoodyHutRegistry(), rng, ruleRegistry, {
+            entries: () =>
+              cities.map((city) =>
+                typeof city === 'function' ? city(player) : city
+              ),
+          } as unknown as CityRegistry)
+        );
+
+        const [mercenary] = ruleRegistry.process(
+          UnitRule,
+          {} as GoodyHut,
+          explorer
+        );
+
+        return mercenary;
+      };
+
     it('are a Horseman or a Swordman at random, for the player, on the square', (): void => {
       const ruleRegistry = new RuleRegistry(),
         player = playerOf(),
-        square = {} as Tile,
+        square = at(0, 0),
         explorer = {
           player: () => player,
           tile: () => square,
         } as unknown as PlayerUnit,
         { drawn, rng } = sequence(0.49, 0.5);
 
-      ruleRegistry.register(...unit(new GoodyHutRegistry(), rng, ruleRegistry));
+      ruleRegistry.register(
+        ...unit(new GoodyHutRegistry(), rng, ruleRegistry, {
+          entries: () => [],
+        } as unknown as CityRegistry)
+      );
 
       const [first] = ruleRegistry.process(UnitRule, {} as GoodyHut, explorer),
         [second] = ruleRegistry.process(UnitRule, {} as GoodyHut, explorer);
@@ -392,6 +447,39 @@ describe('civ1-goody-hut', (): void => {
       expect(first.tile()).to.equal(square);
       expect(first.city()).to.equal(null);
       expect(drawn).to.deep.equal([0.49, 0.5]);
+    });
+
+    it("are homed in the nearest city when it is the player's own, as v474.05 homes every unit it makes", (): void => {
+      const own =
+          (x: number, y: number, destroyed = false) =>
+          (player: Player) =>
+            cityAt(x, y, player, destroyed),
+        other = playerOf();
+
+      // 3 across and 1 down is 3 by `map_dist`, nearer than 4 straight down.
+      const near = own(13, 11),
+        mercenary = raise([own(10, 14), near]);
+
+      expect(mercenary.city()!.tile().x()).to.equal(13);
+
+      // The nearest is another's: no home, though one of the player's own is further off.
+      expect(raise([cityAt(10, 12, other), own(10, 14)]).city()).to.equal(null);
+
+      // A destroyed city doesn't count.
+      expect(
+        raise([own(10, 11, true), own(10, 14)])
+          .city()!
+          .tile()
+          .y()
+      ).to.equal(14);
+
+      // Of two as near, the first founded.
+      expect(
+        raise([own(10, 13), own(13, 10)])
+          .city()!
+          .tile()
+          .y()
+      ).to.equal(13);
     });
   });
 });

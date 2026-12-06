@@ -20,7 +20,7 @@ export const register = (game: Game): void =>
     ),
     ...goodyHutActionPerformed(game.engine),
     ...goodyHutDiscovered(game.goodyHuts, game.engine, game.rng),
-    ...goodyHutUnit(game.goodyHuts, game.rng, game.rules),
+    ...goodyHutUnit(game.goodyHuts, game.rng, game.rules, game.cities),
     ...unitMoved(game.goodyHuts),
     ...worldBuilt(game.goodyHuts, game.rules, game.rng)
   );
