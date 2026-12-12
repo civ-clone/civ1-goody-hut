@@ -285,9 +285,15 @@ describe('civ1-goody-hut', (): void => {
         )
       );
 
+      // Refusing the hut's square to the player opening it, and nothing else.
       if (refused) {
         ruleRegistry.register(
-          new CanFoundCity(new Effect((): boolean => false))
+          new CanFoundCity(
+            new Effect(
+              (tile: Tile, by: Player): boolean =>
+                !(tile === hutTile && by === player)
+            )
+          )
         );
       }
 
