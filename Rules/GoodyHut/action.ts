@@ -22,6 +22,7 @@ import {
 } from '@civ-clone/core-turn-based-game/Turn';
 import { Year, instance as yearInstance } from '@civ-clone/core-game-year/Year';
 import Action from '@civ-clone/core-goody-hut/Rules/Action';
+import CanFoundCity from '@civ-clone/core-city/Rules/CanFoundCity';
 import opensHuts from '../../lib/opensHuts';
 import GoodyHutAction from '@civ-clone/core-goody-hut/Action';
 import civ1Distance from '@civ-clone/civ1-world/lib/civ1Distance';
@@ -89,6 +90,19 @@ export const cityNearerThan = (
         civ1Distance(city.tile(), goodyHut.tile()) < distance
     );
 
+/**
+ * Whether every `CanFoundCity` rule lets the entering unit's player have a city on the hut's square. None refuse in the
+ * original game; an add-on may (Culture refuses another player's territory).
+ */
+export const mayFoundCity = (
+  goodyHut: GoodyHut,
+  unit: PlayerUnit,
+  ruleRegistry: RuleRegistry
+): boolean =>
+  ruleRegistry
+    .process(CanFoundCity, goodyHut.tile(), unit.player())
+    .every((allowed: boolean): boolean => allowed);
+
 /** Whether the year is after 1000 AD. A game with no `YearRule` has no year, and it never is. */
 const after1000AD = (year: Year): boolean => {
   try {
@@ -102,7 +116,8 @@ const after1000AD = (year: Year): boolean => {
  * v474.05's four slots (civd `UNITS.C` ~626 `enter_hut`, civ-clone/web-renderer#655): each always offered, so the one
  * roll that picks among them (`performRandomAction`) picks each as often, as `rand_scaled(4)` does. Each falls back as
  * the original does:
- * - a tribe: mercenaries if a city of anyone's is within 4, gold if the site is poor, otherwise a city;
+ * - a tribe: mercenaries if a city of anyone's is within 4 (or a `CanFoundCity` rule refuses the square), gold if the
+ *   site is poor, otherwise a city;
  * - scrolls of ancient wisdom: an advance, but gold on the first turn, after 1000 AD, or with nothing to learn;
  * - 50 gold;
  * - barbarians: mercenaries near a city or before the player has one (civ-clone/web-renderer#172).
@@ -133,7 +148,10 @@ export const getRules: (
     SLOT_RULES.TRIBE,
     new Criterion(opensTo),
     new Effect((goodyHut: GoodyHut, unit: PlayerUnit): GoodyHutAction => {
-      if (cityNearerThan(goodyHut, TRIBE_FROM_CITIES, cityRegistry)) {
+      if (
+        cityNearerThan(goodyHut, TRIBE_FROM_CITIES, cityRegistry) ||
+        !mayFoundCity(goodyHut, unit, ruleRegistry)
+      ) {
         return new Unit(goodyHut, unit, randomNumberGenerator, ruleRegistry);
       }
 
@@ -233,6 +251,9 @@ export const getAnyOutcomeRules: (
       )
     ),
     new Criterion(noCityWithin(4, cityRegistry)),
+    new Criterion((goodyHut: GoodyHut, unit: PlayerUnit): boolean =>
+      mayFoundCity(goodyHut, unit, ruleRegistry)
+    ),
     new Effect(
       (goodyHut: GoodyHut, unit: PlayerUnit) =>
         new City(goodyHut, unit, cityRegistry, ruleRegistry)

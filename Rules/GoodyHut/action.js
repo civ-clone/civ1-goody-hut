@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getAnyOutcomeRules = exports.getRules = exports.cityNearerThan = exports.goodSite = exports.unleashesBarbarians = exports.TRIBE_FROM_CITIES = exports.BARBARIANS_FROM_CITIES = void 0;
+exports.getAnyOutcomeRules = exports.getRules = exports.mayFoundCity = exports.cityNearerThan = exports.goodSite = exports.unleashesBarbarians = exports.TRIBE_FROM_CITIES = exports.BARBARIANS_FROM_CITIES = void 0;
 const GoodyHuts_1 = require("../../GoodyHuts");
 const CityRegistry_1 = require("@civ-clone/core-city/CityRegistry");
 const Terrains_1 = require("@civ-clone/civ1-world/Terrains");
@@ -10,6 +10,7 @@ const RuleIds_1 = require("../../RuleIds");
 const Turn_1 = require("@civ-clone/core-turn-based-game/Turn");
 const Year_1 = require("@civ-clone/core-game-year/Year");
 const Action_1 = require("@civ-clone/core-goody-hut/Rules/Action");
+const CanFoundCity_1 = require("@civ-clone/core-city/Rules/CanFoundCity");
 const opensHuts_1 = require("../../lib/opensHuts");
 const civ1Distance_1 = require("@civ-clone/civ1-world/lib/civ1Distance");
 const siteValue_1 = require("@civ-clone/civ1-world/lib/siteValue");
@@ -46,6 +47,14 @@ const cityNearerThan = (goodyHut, distance, cityRegistry) => cityRegistry
     .some((city) => !city.destroyed() &&
     (0, civ1Distance_1.default)(city.tile(), goodyHut.tile()) < distance);
 exports.cityNearerThan = cityNearerThan;
+/**
+ * Whether every `CanFoundCity` rule lets the entering unit's player have a city on the hut's square. None refuse in the
+ * original game; an add-on may (Culture refuses another player's territory).
+ */
+const mayFoundCity = (goodyHut, unit, ruleRegistry) => ruleRegistry
+    .process(CanFoundCity_1.default, goodyHut.tile(), unit.player())
+    .every((allowed) => allowed);
+exports.mayFoundCity = mayFoundCity;
 /** Whether the year is after 1000 AD. A game with no `YearRule` has no year, and it never is. */
 const after1000AD = (year) => {
     try {
@@ -59,7 +68,8 @@ const after1000AD = (year) => {
  * v474.05's four slots (civd `UNITS.C` ~626 `enter_hut`, civ-clone/web-renderer#655): each always offered, so the one
  * roll that picks among them (`performRandomAction`) picks each as often, as `rand_scaled(4)` does. Each falls back as
  * the original does:
- * - a tribe: mercenaries if a city of anyone's is within 4, gold if the site is poor, otherwise a city;
+ * - a tribe: mercenaries if a city of anyone's is within 4 (or a `CanFoundCity` rule refuses the square), gold if the
+ *   site is poor, otherwise a city;
  * - scrolls of ancient wisdom: an advance, but gold on the first turn, after 1000 AD, or with nothing to learn;
  * - 50 gold;
  * - barbarians: mercenaries near a city or before the player has one (civ-clone/web-renderer#172).
@@ -70,7 +80,8 @@ const getRules = (playerResearchRegistry = PlayerResearchRegistry_1.instance, ci
 // What the square's worth as a city site: civ1-world's `siteValue`, with the game's terrain features.
 siteValueOf = siteValue_1.default) => [
     new Action_1.default(RuleIds_1.SLOT_RULES.TRIBE, new Criterion_1.default(opensTo), new Effect_1.default((goodyHut, unit) => {
-        if ((0, exports.cityNearerThan)(goodyHut, exports.TRIBE_FROM_CITIES, cityRegistry)) {
+        if ((0, exports.cityNearerThan)(goodyHut, exports.TRIBE_FROM_CITIES, cityRegistry) ||
+            !(0, exports.mayFoundCity)(goodyHut, unit, ruleRegistry)) {
             return new GoodyHuts_1.Unit(goodyHut, unit, randomNumberGenerator, ruleRegistry);
         }
         if (!(0, exports.goodSite)(goodyHut, siteValueOf)) {
@@ -106,7 +117,7 @@ const getAnyOutcomeRules = (playerResearchRegistry = PlayerResearchRegistry_1.in
         [Food_1.default, 8],
         [Production_1.default, 3],
         [Trade_1.default, 1],
-    ], 150)), new Criterion_1.default((0, outcomes_1.noCityWithin)(4, cityRegistry)), new Effect_1.default((goodyHut, unit) => new GoodyHuts_1.City(goodyHut, unit, cityRegistry, ruleRegistry))),
+    ], 150)), new Criterion_1.default((0, outcomes_1.noCityWithin)(4, cityRegistry)), new Criterion_1.default((goodyHut, unit) => (0, exports.mayFoundCity)(goodyHut, unit, ruleRegistry)), new Effect_1.default((goodyHut, unit) => new GoodyHuts_1.City(goodyHut, unit, cityRegistry, ruleRegistry))),
     new Action_1.default(RuleIds_1.ANY_OUTCOME_RULES.GOLD, new Criterion_1.default(opensTo), new Effect_1.default((goodyHut, unit) => new GoodyHuts_1.Gold(goodyHut, unit, playerTreasuryRegistry))),
     // v474.05's fourth outcome: barbarians, or mercenaries near a city or before the player has one
     //  (civ-clone/web-renderer#172).

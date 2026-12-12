@@ -38,10 +38,20 @@ export declare const cityNearerThan: (
   cityRegistry: Pick<CityRegistry, 'entries'>
 ) => boolean;
 /**
+ * Whether every `CanFoundCity` rule lets the entering unit's player have a city on the hut's square. None refuse in the
+ * original game; an add-on may (Culture refuses another player's territory).
+ */
+export declare const mayFoundCity: (
+  goodyHut: GoodyHut,
+  unit: PlayerUnit,
+  ruleRegistry: RuleRegistry
+) => boolean;
+/**
  * v474.05's four slots (civd `UNITS.C` ~626 `enter_hut`, civ-clone/web-renderer#655): each always offered, so the one
  * roll that picks among them (`performRandomAction`) picks each as often, as `rand_scaled(4)` does. Each falls back as
  * the original does:
- * - a tribe: mercenaries if a city of anyone's is within 4, gold if the site is poor, otherwise a city;
+ * - a tribe: mercenaries if a city of anyone's is within 4 (or a `CanFoundCity` rule refuses the square), gold if the
+ *   site is poor, otherwise a city;
  * - scrolls of ancient wisdom: an advance, but gold on the first turn, after 1000 AD, or with nothing to learn;
  * - 50 gold;
  * - barbarians: mercenaries near a city or before the player has one (civ-clone/web-renderer#172).

@@ -10,7 +10,9 @@ import Air from '@civ-clone/base-unit-type-air/Air';
 import Barbarian from '@civ-clone/base-civilization-barbarian/Barbarian';
 import { City as BaseCity } from '@civ-clone/base-goody-hut-city/City';
 import Built from '@civ-clone/core-world/Rules/Built';
+import CanFoundCity from '@civ-clone/core-city/Rules/CanFoundCity';
 import CityRegistry from '@civ-clone/core-city/CityRegistry';
+import Effect from '@civ-clone/core-rule/Effect';
 import GoodyHut from '@civ-clone/core-goody-hut/GoodyHut';
 import GoodyHutAction from '@civ-clone/core-goody-hut/Action';
 import GoodyHutRegistry from '@civ-clone/core-goody-hut/GoodyHutRegistry';
@@ -190,6 +192,7 @@ describe('the four slots (civ-clone/web-renderer#655)', (): void => {
     turn = 10,
     year = -3000 as number | null,
     learnable = true,
+    refused = false,
   } = {}): GoodyHutAction[] => {
     const ruleRegistry = new RuleRegistry(),
       hut = new GoodyHut(site, ruleRegistry),
@@ -228,6 +231,17 @@ describe('the four slots (civ-clone/web-renderer#655)', (): void => {
       )
     );
 
+    if (refused) {
+      ruleRegistry.register(
+        new CanFoundCity(
+          new Effect(
+            (tile: Tile, by: Player): boolean =>
+              !(tile === site && by === player)
+          )
+        )
+      );
+    }
+
     return ruleRegistry.process(ActionRule, hut, explorer) as GoodyHutAction[];
   };
 
@@ -257,6 +271,11 @@ describe('the four slots (civ-clone/web-renderer#655)', (): void => {
       // 3 across and 1 down is 3 by `map_dist`; 3 across and 2 down is 4.
       expect(slots({ cities: [[13, 11]] })[0]).instanceOf(Unit);
       expect(slots({ cities: [[13, 12]] })[0]).instanceOf(City);
+    });
+
+    it('gives mercenaries where a `CanFoundCity` rule refuses the player a city', (): void => {
+      expect(slots({ refused: true })[0]).instanceOf(Unit);
+      expect(slots({ refused: false })[0]).instanceOf(City);
     });
 
     it('gives gold on a poor site: worth under 13 as a city site, as v474.05 values it', (): void => {
