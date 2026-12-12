@@ -9,6 +9,7 @@ import { Horseman, Swordman } from '@civ-clone/civ1-unit/Units';
 import ActionRule from '@civ-clone/core-goody-hut/Rules/Action';
 import BarbariansRule from '../Rules/GoodyHut/Barbarians';
 import Built from '@civ-clone/core-world/Rules/Built';
+import CanFoundCity from '@civ-clone/core-city/Rules/CanFoundCity';
 import CityRegistry from '@civ-clone/core-city/CityRegistry';
 import Discovered from '@civ-clone/core-goody-hut/Rules/Discovered';
 import Effect from '@civ-clone/core-rule/Effect';
@@ -244,6 +245,7 @@ describe('civ1-goody-hut', (): void => {
       score = 150,
       citiesNear = false,
       available = [] as { repeatable?: boolean }[],
+      refused = false,
     } = {}) => {
       const ruleRegistry = new RuleRegistry(),
         player = playerOf(),
@@ -283,6 +285,12 @@ describe('civ1-goody-hut', (): void => {
         )
       );
 
+      if (refused) {
+        ruleRegistry.register(
+          new CanFoundCity(new Effect((): boolean => false))
+        );
+      }
+
       return {
         areas,
         offered: (): string[] =>
@@ -320,6 +328,10 @@ describe('civ1-goody-hut', (): void => {
       expect(setUp({ terrain: new Desert() }).offered()).to.not.include('City');
       expect(setUp({ score: 149 }).offered()).to.not.include('City');
       expect(setUp({ citiesNear: true }).offered()).to.not.include('City');
+    });
+
+    it('offers no city where a `CanFoundCity` rule refuses one', (): void => {
+      expect(setUp({ refused: true }).offered()).to.not.include('City');
     });
   });
 
